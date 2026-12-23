@@ -1,7 +1,1 @@
-faster-whisper
-pyaudio
-numpy
-requests
-python-dotenv
-fastembed
-tkintermapview
+# Додай залежності нової основної версії тут.
