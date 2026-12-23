@@ -4,8 +4,4 @@ numpy
 requests
 python-dotenv
 fastembed
-fastapi
-uvicorn[standard]
-websockets
-pydantic
-pywebview
+tkintermapview

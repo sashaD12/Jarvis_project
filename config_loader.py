@@ -97,7 +97,7 @@ DEFAULT_COMMANDS: dict[str, Any] = {
         },
         {
             "id": "weather",
-                "keywords": ["покажи погоду", "погоду", "погода", "прогноз", "температура"],
+            "keywords": ["покажи погоду", "погоду", "погода", "прогноз", "температура"],
             "priority": 4,
             "action": "weather",
             "params": {},
