@@ -9,7 +9,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-from jarvis import desktop
+from jarvis import desktop, net
 from jarvis.agent import chat
 from jarvis.audio import capture, tts
 from jarvis.audio.streaming import Segmenter, rms_score
@@ -114,7 +114,7 @@ def response(data: dict[str, object]) -> Mock:
 def test_ollama_recovers_without_restart(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     agent = chat.ConversationAgent(executor.HostContext())
-    with patch.object(chat.requests, "post", side_effect=[
+    with patch.object(net, "post", side_effect=[
         ConnectionError("private"), response({}), response({"message": {"content": "OK"}})
     ]) as post:
         for _ in range(2):
@@ -129,7 +129,7 @@ def test_ollama_recovers_without_restart(monkeypatch: pytest.MonkeyPatch) -> Non
 def test_cloud_contract(choices: list[dict[str, object]], monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OPENAI_API_KEY", "mock")
     agent = chat.ConversationAgent(executor.HostContext())
-    with patch.object(chat.requests, "post", side_effect=[
+    with patch.object(net, "post", side_effect=[
         ConnectionError(), response({"choices": choices})
     ]) as post:
         result = agent.handle_user_text("test")
@@ -202,6 +202,6 @@ def test_malformed_tool_calls_never_execute() -> None:
 
 def test_cancel_after_connection_failure_skips_cloud() -> None:
     agent = chat.ConversationAgent(executor.HostContext())
-    with patch.object(chat.requests, "post", side_effect=ConnectionError()) as post:
+    with patch.object(net, "post", side_effect=ConnectionError()) as post:
         assert agent.handle_user_text("test", lambda: True).reply == ""
         post.assert_called_once()

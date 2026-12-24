@@ -1,8 +1,10 @@
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from jarvis.audio import capture, transcribe
-from jarvis.audio.text_util import basic_cleanup, strip_stop_words
+import pytest
+
+from jarvis.audio import capture, transcribe, whisper_model
+from jarvis.audio.text_util import after_wake_word, basic_cleanup, strip_stop_words
 
 
 def test_mixed_transcript_survives_cleanup() -> None:
@@ -35,6 +37,41 @@ def test_single_request_with_two_languages() -> None:
         assert call.kwargs["task"] == "transcribe"
         assert call.kwargs["initial_prompt"] is None
         assert call.kwargs["vad_filter"] is False
+
+
+def test_wake_word_tolerates_one_letter() -> None:
+    words = ["джарвис", "джарвіс", "jarvis"]
+    for text in ("Джарвис, время", "Жарвис время", "Джервис: время", "JARVIS, время"):
+        assert after_wake_word(text, words) == "время"
+    for text in ("Сервис работает", "Джарвисный тест", "Travis time", "Ну, Джарвис, время", "Джарвис", ""):
+        assert after_wake_word(text, words) == ""
+    # On noise Whisper may only repeat the names from its hint.
+    for text in ("Джарвис, Джарвіс, Jarvis", "Джарвис. Джарвис."):
+        assert after_wake_word(text, words) == ""
+    assert after_wake_word("Джарвис, Джарвис, время", words) == "время"
+    assert after_wake_word("Джарвис, кто такой Джарвис?", words) == "кто такой Джарвис?"
+    # A short name has too many neighbours for approximate matching.
+    assert after_wake_word("Атос, привет", ["атас"]) == ""
+
+
+@pytest.mark.parametrize("ready,fails,expected", [
+    (False, False, ["cpu"]), (True, False, ["cuda"]), (True, True, ["cuda", "cpu"]),
+])
+def test_auto_device_falls_back_to_cpu(ready: bool, fails: bool, expected: list[str]) -> None:
+    used = []
+
+    def load(size: str, *, device: str, **kwargs: object) -> Mock:
+        used.append((device, kwargs["compute_type"]))
+        model = Mock()
+        model.transcribe.return_value = ([], None)
+        if fails and device == "cuda":
+            model.transcribe.side_effect = RuntimeError("out of memory")
+        return model
+
+    config = {"model_size": "small", "compute_type": "int8"}
+    with patch.object(whisper_model, "_cuda_ready", return_value=ready):
+        assert whisper_model._load_auto(load, config, 8)
+    assert used == [(name, "float16" if name == "cuda" else "int8") for name in expected]
 
 
 def test_short_insertions_stay_in_context() -> None:

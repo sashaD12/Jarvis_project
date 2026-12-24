@@ -1,6 +1,7 @@
 import asyncio
 import os
 import threading
+from collections.abc import AsyncIterator
 
 import av
 import edge_tts
@@ -31,27 +32,34 @@ class SpeechSynthesizer:
                 rate = max(-50, min(50, speed))
         return voice, f"{rate:+d}%"
 
-    async def _synthesize(self, text: str, audio: asyncio.Queue[bytes]) -> None:
+    async def stream_pcm(self, text: str, rate_hz: int) -> AsyncIterator[bytes]:
+        """Stream the configured voice as signed 16-bit mono without opening a playback device."""
         voice, rate = self._voice_settings()
         communicate = edge_tts.Communicate(text, voice, rate=rate)
         decoder = av.CodecContext.create("mp3", "r")
-        resampler = av.AudioResampler(format="s16", layout="mono", rate=24000)
-        pending = bytearray()
-
-        def decode(data: bytes | None) -> None:
-            for packet in decoder.parse(data):
+        resampler = av.AudioResampler(format="s16", layout="mono", rate=rate_hz)
+        async for chunk in communicate.stream():
+            if chunk["type"] != "audio":
+                continue
+            for packet in decoder.parse(chunk["data"]):
                 for frame in decoder.decode(packet):
                     for output in resampler.resample(frame):
-                        pending.extend(output.to_ndarray().tobytes())
-                        if len(pending) >= 5760:
-                            audio.put_nowait(bytes(pending))
-                            pending.clear()
+                        yield output.to_ndarray().tobytes()
+        for packet in decoder.parse(None):
+            for frame in decoder.decode(packet):
+                for output in resampler.resample(frame):
+                    yield output.to_ndarray().tobytes()
+        for output in resampler.resample(None):
+            yield output.to_ndarray().tobytes()
 
+    async def _synthesize(self, text: str, audio: asyncio.Queue[bytes]) -> None:
+        pending = bytearray()
         async with asyncio.timeout(30):
-            async for chunk in communicate.stream():
-                if chunk["type"] == "audio":
-                    decode(chunk["data"])
-        decode(None)
+            async for data in self.stream_pcm(text, 24000):
+                pending.extend(data)
+                if len(pending) >= 5760:
+                    audio.put_nowait(bytes(pending))
+                    pending.clear()
         if pending:
             audio.put_nowait(bytes(pending))
 

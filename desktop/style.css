@@ -110,10 +110,14 @@ section {
 }
 .monitor {
   text-align: center;
+  overflow-wrap: anywhere;
   background: radial-gradient(ellipse at 50% 37%, #103338, transparent 64%);
   border-right: 1px solid var(--line);
   padding: 0 8%;
   overflow: auto;
+}
+.monitor > button {
+  margin: 12px auto 0;
 }
 .orb,
 .orb div {
@@ -201,6 +205,7 @@ i {
   transition: height 0.09s;
 }
 .spec {
+  gap: 10px;
   border-top: 1px solid var(--line);
   font-size: 13px;
   text-align: left;
@@ -213,7 +218,7 @@ i {
 }
 .side {
   display: grid;
-  grid-template-rows: 56px 1fr;
+  grid-template-rows: 56px minmax(0, 1fr) auto;
 }
 .heading {
   padding: 0 22px;
@@ -246,6 +251,47 @@ time {
 .empty svg {
   color: #7f9ab6;
   margin-bottom: 16px;
+}
+.composer {
+  padding: 8px 22px 14px;
+}
+.message {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  background: #101926;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 7px 7px 7px 14px;
+}
+.message:focus-within {
+  border-color: var(--ice);
+}
+.message textarea {
+  flex: 1;
+  min-width: 0;
+  field-sizing: content;
+  min-height: 34px;
+  max-height: 16vh;
+  padding: 6px 0;
+  font: inherit;
+  line-height: 22px;
+  color: inherit;
+  background: transparent;
+  resize: none;
+  border: 0;
+  outline: none;
+}
+.message textarea::placeholder {
+  color: #94a6bd;
+}
+.message button {
+  padding: 7px;
+}
+.composer small {
+  display: block;
+  margin: 6px 0 0 4px;
+  font-size: 12px;
 }
 .error {
   color: #ff9b94;
@@ -288,6 +334,43 @@ dialog::backdrop {
 dialog button {
   display: inline-flex;
   margin-right: 12px;
+}
+@media (max-width: 760px) {
+  footer small {
+    display: none;
+  }
+  .composer {
+    padding-inline: 14px;
+  }
+}
+@media (max-height: 590px) {
+  main {
+    grid-template-rows: 52px minmax(0, 1fr) 64px;
+  }
+  .side {
+    grid-template-rows: 46px minmax(0, 1fr) auto;
+  }
+  .orb {
+    margin: 24px auto 16px;
+    width: 22vh;
+  }
+  .wave {
+    height: 9vh;
+  }
+  .spec {
+    padding: 7px 0;
+  }
+  .log,
+  fieldset {
+    padding: 14px 18px;
+  }
+  label {
+    margin-bottom: 14px;
+  }
+  select {
+    padding: 8px 12px;
+    margin: 5px 0 0;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .orb:after {
