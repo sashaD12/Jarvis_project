@@ -1,1 +1,10 @@
-# Додай залежності нової основної версії тут.
+python-dotenv>=1.0.0
+requests>=2.31.0
+numpy>=1.26.0
+audioop-lts>=0.2.1; python_version >= "3.13"
+pyaudio>=0.2.14
+faster-whisper>=1.0.0
+edge-tts>=6.1.0
+pygame>=2.5.0
+pystray>=0.19.5
+Pillow>=10.0.0

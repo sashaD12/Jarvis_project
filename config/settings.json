@@ -1,0 +1,35 @@
+{
+  "wake_word": "атас",
+  "wake_word_aliases": ["атос", "ата з", "а тас", "атась", "атас", "atas"],
+  "stop_words": ["шухер", "стоп"],
+  "default_city": "Kyiv",
+  "weather": { "lat": 50.45, "lon": 30.52 },
+  "save_training_data": false,
+  "whisper": {
+    "model_size": "small",
+    "device": "cpu",
+    "compute_type": "int8",
+    "language": null,
+    "max_record_sec": 25,
+    "beam_size": 5,
+    "initial_prompt": "привіт відкрий браузер ютуб погода час запусти epic games"
+  },
+  "llm": {
+    "enabled": true,
+    "provider": "ollama",
+    "base_url": "http://127.0.0.1:11434",
+    "model": "qwen2.5:7b",
+    "timeout_sec": 90,
+    "temperature": 0.3,
+    "use_context": true
+  },
+  "assistant": {
+    "require_wake_word": false,
+    "tts_voice": "uk-UA-OstapNeural",
+    "history_turns": 8,
+    "silence_sec": 2.4,
+    "speech_rms_threshold": 700,
+    "use_neural_refine": false,
+    "use_wake_normalizer": false
+  }
+}
