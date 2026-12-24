@@ -2,13 +2,15 @@
 
 ## Goal
 
-Windows desktop voice assistant: natural conversation, always-on listening (VAD), local LLM with optional cloud fallback, spoken replies, PC actions via tools.
+Windows desktop voice assistant: natural conversation, always-on listening (VAD), a local or Groq-hosted LLM, spoken replies, PC actions via tools. An experimental mode extends the conversation to a Bluetooth headset through an ESP32.
+
+This document records the design by release. The sections for V1.1 describe the current state where they differ from earlier ones.
 
 ## Interaction
 
 - Tray icon + compact panel (status, transcript, mute/privacy, quit).
-- Always-on microphone loop; no wake word required for v0.1 conversational mode.
-- Assistant responds with TTS (Ukrainian preferred).
+- Always-on microphone loop; no wake word required for v0.1 conversational mode. The panel can require one, and the headset requires one by default.
+- Assistant responds with TTS in the language of the latest request, using a multilingual voice.
 - Dangerous actions (shutdown) require UI confirmation.
 
 ## Architecture in v0.1.0
@@ -27,7 +29,7 @@ Windows desktop voice assistant: natural conversation, always-on listening (VAD)
 
 ## Config
 
-- `config/settings.json`, `config/commands.json`, `.env` for LLM and optional cloud.
+- `config/settings.json`, `config/commands.json`, `.env` for the LLM provider, keys and Whisper overrides. Values in `.env` take priority, except for the voice: `assistant.tts_voice` in `settings.json` overrides `EDGE_TTS_VOICE`.
 
 ## v0.2.0 additions
 
@@ -44,6 +46,28 @@ Commands run with a validated argument vector, a workspace directory, a timeout 
 ## v1.0 stability
 
 Release **1.0.0** focuses on long-running reliability, audio/STT predictability, recovery when the Python child or Ollama fails, session UX, and a formal Windows soak checklist. Feature scope from v0.3 stays frozen. No calendar, email, or IDE integration in v1.0. See the [v1.0 plan](../plans/2025-12-24-jarvis-v1.0.md).
+
+## V1.1 — providers, GPU and headset
+
+**LLM provider.** `LLM_PROVIDER` selects `ollama` (default) or `groq` for the panel, console and headset. Groq uses its OpenAI-compatible API and has no fallback provider. With Ollama, the optional OpenAI-compatible fallback on the first request remains for the panel and console. A Groq response that reports an invalid generated tool call is retried once, because no tool has run at that point.
+
+**HTTPS.** `jarvis/net.py` loads the root certificates once per process and shares them between requests. Certificate and host name checks stay on. Each request opens its own connection, so a stale one cannot hang after sleep or a network change.
+
+**Whisper device.** `whisper.device: auto` tries the NVIDIA GPU with `float16`, after confirming that the CUDA 12 BLAS libraries load. The copy shipped with Ollama is enough. A short warm-up decode verifies the card. Any failure falls back to the CPU with the configured `compute_type`.
+
+**Wake word.** The name must open the phrase. Names of six letters or more tolerate one wrong letter. The headset server also passes its names to Whisper as `hotwords`. A transcript that only repeats names is ignored.
+
+**Headset mode.** `jarvis/remote/` is a separate process for one paired board. It does not run inside the panel.
+
+- The ESP32 firmware in `firmware/headset/` acts as an HFP Audio Gateway and sends mono PCM16 at 8 or 16 kHz in 32 ms frames over TLS 1.2. Both sides present certificates issued by a CA created during pairing. The CA private key is not kept.
+- Single-byte commands drive the half-duplex session. The server sends `L` (listen), `P` (pause), `B` (audio), `E` (end of reply) and `.` (heartbeat). The board sends `M` (audio frame), `S` (silent frame), `A` (paused), `D` (played) and `.`.
+- The microphone stays on while the server checks a phrase. `P` is sent when a request is accepted, when recognition fails with an error, or after any phrase in `--echo` mode. Phrases without the wake word do not stop the microphone. While one phrase is being recognized, the two newest ones wait in a queue and older ones are dropped.
+- 8 kHz audio is resampled once per phrase before Whisper. The board buffers about 0.5 s of microphone audio and 320 ms of speech at 16 kHz.
+- The headset agent exposes only `get_time` and `get_weather`, also enforced at execution time. It may run a second tool round, because these tools only read public data. The panel keeps a single round.
+- If speech synthesis fails or recognition raises an error, the server plays a locally generated tone. After a Whisper timeout it logs a warning and keeps listening. If the model is unavailable, it says so aloud. A turn that exceeds its time limit is cancelled and cannot change the conversation later.
+- The server keeps Windows from idle sleep, and reopens its port if Windows closes the listening socket after a burst of reset connections.
+
+Setup and limits are in the [headset guide](../../headset.md). The mode has been tested with a software emulator, not yet on a physical board.
 
 ## Later phases
 
