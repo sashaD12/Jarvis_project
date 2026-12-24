@@ -1,9 +1,10 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { memo, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   Activity,
+  ArrowUp,
   AudioLines,
   Mic,
   MicOff,
@@ -40,11 +41,44 @@ function readSession() {
       pinned: saved.pinned === true,
       device: typeof saved.device === "string" ? saved.device : undefined,
       silence: saved.silence,
+      voice: typeof saved.voice === "boolean" ? saved.voice : undefined,
+      wake: typeof saved.wake === "boolean" ? saved.wake : undefined,
     };
   } catch {
     return { muted: true };
   }
 }
+
+const ChatLog = memo(function ChatLog({ history, privacy }) {
+  const latest = useRef(null);
+  useEffect(() => {
+    latest.current?.scrollIntoView({ block: "nearest" });
+  }, [history]);
+  return (
+    <div className="log" role="log" aria-label="Розмова з Jarvis">
+      {!history.length && (
+        <div className="empty">
+          {privacy ? <MicOff /> : <Mic />}
+          <b>Поставте запитання</b>
+          <p>
+            {privacy ? "Напишіть повідомлення нижче" : "«Котра зараз година?»"}
+          </p>
+        </div>
+      )}
+      {history.map(({ kind, text, time }, i) => (
+        <div
+          className={kind}
+          key={i}
+          ref={i === history.length - 1 ? latest : null}
+        >
+          <b>{roles[kind]}</b>
+          <time>{time}</time>
+          <p>{text}</p>
+        </div>
+      ))}
+    </div>
+  );
+});
 
 function App() {
   const [session] = useState(readSession);
@@ -58,9 +92,10 @@ function App() {
   const [devices, inputs] = useState([]);
   const [settings, edit] = useState(false);
   const [history, update] = useState([]);
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
   const [question, ask] = useState(null);
   const [levels, display] = useState(bars.map(() => 0));
-  const end = useRef(null);
   const dialog = useRef(null);
   const log = (kind, text) =>
     update((old) => [
@@ -75,9 +110,10 @@ function App() {
       },
     ]);
   const send = (kind, data = {}) =>
-    invoke("control", { msg: { ...data, kind } }).catch((e) =>
-      log("error", String(e)),
-    );
+    invoke("control", { msg: { ...data, kind } }).catch((e) => {
+      if (kind === "text") setSending(false);
+      log("error", String(e));
+    });
   const persist = (patch) => {
     if (checking.current) return;
     Object.assign(session, patch);
@@ -103,6 +139,7 @@ function App() {
       switch (p.kind) {
         case "state":
           phase(p.state);
+          if (p.state === "busy") setSending(false);
           setMic(null);
           display(bars.map(() => 0));
           if (p.vad) configure((old) => ({ ...old, vad: p.vad }));
@@ -123,9 +160,25 @@ function App() {
           }
           configure(p);
           break;
-        case "options":
-          persist({ silence: p.silence, device: p.device });
-          configure((old) => ({ ...old, ...p }));
+        case "options": {
+          const { kind, ...changes } = p;
+          persist(changes);
+          configure((old) => ({ ...old, ...changes }));
+          break;
+        }
+        case "user":
+          if (p.typed) {
+            setDraft((old) => (old.trim() === p.text ? "" : old));
+            setSending(false);
+          }
+          log("user", p.text);
+          break;
+        case "cleared":
+          update([]);
+          if (probe.current === "clearing") {
+            probe.current = "disconnecting";
+            send("check_disconnect");
+          }
           break;
         case "level":
           display((old) => [...old.slice(1), p.value]);
@@ -142,6 +195,7 @@ function App() {
           break;
         case "offline":
           edit(false);
+          setSending(false);
           phase("offline");
           ask(null);
           if (probe.current === "disconnecting") {
@@ -152,7 +206,10 @@ function App() {
           log("error", "Перевірте Python 3.13, залежності та settings.json.");
           break;
         default:
-          if (p.kind === "error") edit(false);
+          if (p.kind === "error") {
+            edit(false);
+            setSending(false);
+          }
           if (roles[p.kind]) log(p.kind, p.text);
       }
     })
@@ -168,22 +225,22 @@ function App() {
   }, []);
   useEffect(() => {
     if (!settings) return;
-    const refresh = () => invoke("devices").then(inputs).catch((e) => log("error", String(e)));
+    const refresh = () =>
+      invoke("devices")
+        .then(inputs)
+        .catch((e) => log("error", String(e)));
     refresh();
     const timer = setInterval(refresh, 3000);
     return () => clearInterval(timer);
   }, [settings]);
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
-  }, [history, settings]);
   useEffect(() => {
     if (question) dialog.current?.showModal();
   }, [question]);
   useEffect(() => {
     if (!options.check || !privacy || state !== "muted") return;
     if (probe.current === "initial") {
-      probe.current = "disconnecting";
-      send("check_disconnect");
+      probe.current = "clearing";
+      send("reset");
     } else if (probe.current === "restarting") {
       probe.current = "done";
       send("checked");
@@ -194,14 +251,20 @@ function App() {
     ask(null);
   };
   const listening = state === "listening" && !privacy;
-  const change = (patch) =>
-    send("options", {
-      voice: options.voice,
-      wake: options.wake,
-      device: options.device,
-      silence: options.silence,
-      ...patch,
-    });
+  const ready =
+    !checking.current && !sending && (listening || state === "muted");
+  const cancellable = state === "thinking" || state === "recognizing";
+  const change = (patch) => send("options", patch);
+  const limit = options.maxTextLength;
+  const tooLong =
+    draft.length > limit &&
+    (draft.length > limit * 2 || Array.from(draft).length > limit);
+  const canSend = ready && !tooLong && !!draft.trim();
+  const submit = () => {
+    if (!canSend) return;
+    setSending(true);
+    send("text", { text: draft });
+  };
   return (
     <main className={pinned ? "overlay" : ""}>
       <header>
@@ -233,23 +296,26 @@ function App() {
       <article>
         <section className="monitor">
           <div
-            className={"orb " + (privacy ? "muted" : state)}
+            className={"orb " + state}
             style={{ "--energy": listening ? levels.at(-1) : 0 }}
           >
             <div>{privacy ? <MicOff /> : <AudioLines />}</div>
           </div>
           <h1>
-            {state === "offline" || state === "starting" ? labels[state] : privacy
-              ? labels.muted
-              : listening && mic?.ok === false
-                ? "Немає мікрофона"
-                : listening && !mic
-                  ? "Підключаю мікрофон"
-                  : labels[state]}
+            {listening && mic?.ok === false
+              ? "Немає мікрофона"
+              : listening && !mic
+                ? "Підключаю мікрофон"
+                : labels[state]}
           </h1>
           <small>
-            {listening && mic?.ok === false ? mic.text : options.vad || "Аудіо"}{" "}
-            · 16 kHz
+            {state === "offline"
+              ? "Потрібне підключення до Python"
+              : privacy
+                ? "Текстовий чат без озвучення"
+                : listening && mic?.ok === false
+                  ? mic.text
+                  : `${options.vad || "Аудіо"} · 16 kHz`}
           </small>
           {state === "offline" && (
             <button onClick={start}>Перезапустити сервіс</button>
@@ -263,25 +329,48 @@ function App() {
             <span>Розпізнавання</span>Whisper {options.whisper}
           </div>
           <div className="spec">
-            <span>Модель</span>
+            <span>{options.provider === "groq" ? "Groq" : "Модель"}</span>
             {options.model || "—"}
           </div>
+          {options.provider === "groq" && (
+            <p className="notice">
+              Запити та історія розмови надсилаються в Groq. Результати
+              інструментів (вміст файлів, вивід команд) також можуть туди
+              потрапити.
+            </p>
+          )}
+          {options.cloudFallback && (
+            <p className="notice">
+              Якщо Ollama недоступна, запит, історія та результати
+              інструментів можуть потрапити до хмарної моделі.
+            </p>
+          )}
           {options.training && (
             <p className="notice">Навчальні записи зберігаються локально</p>
           )}
         </section>
         <section className="side">
           <div className="heading">
-            {settings ? "Налаштування сеансу" : "Розмова"}
+            {settings ? "Налаштування" : "Розмова"}
             <button
-              title={settings ? "Закрити" : "Очистити журнал панелі"}
-              onClick={() => (settings ? edit(false) : update([]))}
+              title={
+                settings ? "Закрити" : "Очистити розмову й контекст моделі"
+              }
+              disabled={
+                !settings &&
+                (!history.length || (!ready && state !== "offline"))
+              }
+              onClick={() => {
+                if (settings) edit(false);
+                else if (state === "offline") update([]);
+                else send("reset");
+              }}
             >
               {settings ? <X /> : <Trash2 />}
             </button>
           </div>
           {settings ? (
-            <fieldset disabled={!["muted", "listening"].includes(state)}>
+            <fieldset disabled={!ready}>
               <label>
                 Мікрофон
                 <select
@@ -319,7 +408,7 @@ function App() {
                   checked={!!options.voice}
                   onChange={() => change({ voice: !options.voice })}
                 />{" "}
-                Озвучувати відповіді
+                Озвучувати відповіді на голосові запити
               </label>
               <label>
                 <input
@@ -327,29 +416,53 @@ function App() {
                   checked={!!options.wake}
                   onChange={() => change({ wake: !options.wake })}
                 />{" "}
-                Вимагати слово активації
+                Вимагати слово активації{" "}
+                {options.wakeWord && `«${options.wakeWord}»`}
               </label>
               <small>
-                Мікрофон і пауза зберігаються локально. Голос і слово активації діють до виходу.
+                Зміни зберігаються на цьому комп’ютері. Текстові запити завжди
+                без озвучення.
               </small>
             </fieldset>
           ) : (
-            <div className="log">
-              {!history.length && (
-                <div className="empty">
-                  <Mic />
-                  <b>Поставте запитання</b>
-                  <p>«Котра зараз година?»</p>
-                </div>
-              )}
-              {history.map(({ kind, text, time }, i) => (
-                <div className={kind} key={i}>
-                  <b>{roles[kind]}</b>
-                  <time>{time}</time>
-                  <p>{text}</p>
-                </div>
-              ))}
-              <div ref={end} />
+            <ChatLog history={history} privacy={privacy} />
+          )}
+          {!settings && (
+            <div className="composer">
+              <div className="message">
+                <textarea
+                  rows={1}
+                  aria-label="Повідомлення для Jarvis"
+                  aria-invalid={tooLong}
+                  placeholder="Напишіть Jarvis…"
+                  value={draft}
+                  readOnly={sending}
+                  onChange={(event) => setDraft(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (
+                      event.key === "Enter" &&
+                      !event.shiftKey &&
+                      !event.nativeEvent.isComposing
+                    ) {
+                      event.preventDefault();
+                      submit();
+                    }
+                  }}
+                />
+                <button
+                  className="primary"
+                  title="Надіслати без озвучення (Enter)"
+                  disabled={!canSend}
+                  onClick={submit}
+                >
+                  <ArrowUp />
+                </button>
+              </div>
+              <small className={tooLong ? "error" : ""}>
+                {tooLong
+                  ? `Скоротіть повідомлення до ${options.maxTextLength} символів`
+                  : "Enter — надіслати · Shift+Enter — новий рядок"}
+              </small>
             </div>
           )}
         </section>
@@ -365,15 +478,24 @@ function App() {
         </button>
         <small>Ctrl + Shift + Space</small>
         <span />
-        <button disabled={state !== "speaking"} onClick={() => send("stop")}>
+        <button
+          disabled={!cancellable && state !== "speaking"}
+          onClick={() => send(cancellable ? "cancel" : "stop")}
+        >
           <Square />
-          Стоп голос
+          {cancellable ? "Скасувати запит" : "Стоп голос"}
         </button>
       </footer>
       {question && (
         <dialog ref={dialog} onCancel={() => answer(false)}>
-          <b>{question.title === "Write file" ? "Запис файлу" : "Підтвердження дії"}</b>
-          <p style={{ overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>{question.text}</p>
+          <b>
+            {question.title === "Write file"
+              ? "Запис файлу"
+              : "Підтвердження дії"}
+          </b>
+          <p style={{ overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>
+            {question.text}
+          </p>
           <button autoFocus onClick={() => answer(false)}>
             Скасувати
           </button>

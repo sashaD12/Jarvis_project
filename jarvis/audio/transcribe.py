@@ -63,6 +63,7 @@ def transcribe_conversational_audio(
         return ""
     beam_size = int(str(whisper_cfg.get("beam_size", 5)))
     initial_prompt = str(whisper_cfg.get("initial_prompt") or "")
+    hotwords = str(whisper_cfg.get("hotwords") or "")
     multilingual = language is None and bool(whisper_cfg.get("multilingual", True))
     parts: list[str] = []
     speech = _speech_parts(audio, multilingual)
@@ -85,6 +86,7 @@ def transcribe_conversational_audio(
             patience=1.0,
             condition_on_previous_text=False,
             initial_prompt=initial_prompt or None,
+            hotwords=hotwords or None,
             temperature=0.0,
             compression_ratio_threshold=2.2,
             log_prob_threshold=-0.8,

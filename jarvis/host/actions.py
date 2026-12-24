@@ -7,6 +7,7 @@ from typing import Any
 
 import requests
 
+from jarvis import net
 from jarvis.config.loader import load_settings
 from jarvis.host.programs import launch_program
 
@@ -61,7 +62,7 @@ def action_weather(params: dict[str, Any], context: dict[str, Any]) -> ActionRes
         "&timezone=auto"
     )
     try:
-        resp = requests.get(url, timeout=8)
+        resp = net.get(url, timeout=8)
         resp.raise_for_status()
         data = resp.json()
         current = data.get("current", {})

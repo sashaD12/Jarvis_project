@@ -135,6 +135,8 @@ def run_workspace_command(
     command = _command(folder, argv)
     env = os.environ.copy()
     env.pop("OPENAI_API_KEY", None)
+    env.pop("GROQ_API_KEY", None)
+    env.pop("LLM_PROVIDER", None)
     env.update(PYTHONUTF8="1", GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0")
     if command[0] == "cargo" and not shutil.which("cargo"):
         cargo = PROJECT_ROOT / ".build" / "cargo"

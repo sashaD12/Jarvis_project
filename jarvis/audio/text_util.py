@@ -13,6 +13,38 @@ def basic_cleanup(text: str) -> str:
     return " ".join(unicodedata.normalize("NFC", text).split())
 
 
+def _one_typo(a: str, b: str) -> bool:
+    if abs(len(a) - len(b)) > 1:
+        return False
+    i = 0
+    while i < min(len(a), len(b)) and a[i] == b[i]:
+        i += 1
+    return a[i + 1:] == b[i + 1:] or a[i + 1:] == b[i:] or a[i:] == b[i + 1:]
+
+
+def _skip_name(text: str, words: list[str]) -> str | None:
+    for word in sorted(words, key=len, reverse=True):
+        if word and text.casefold().startswith(word.casefold()):
+            tail = text[len(word):]
+            if not tail or not tail[0].isalnum():
+                return tail.lstrip(" ,.!?—-:…")
+    # Whisper often misses one letter of a name, as in Жарвис or Джервис. Short words stay exact.
+    first = re.match(r"\w+", text)
+    if first and any(len(w) >= 6 and _one_typo(first[0].casefold(), w.casefold()) for w in words):
+        return text[first.end():].lstrip(" ,.!?—-:…")
+    return None
+
+
+def after_wake_word(text: str, words: list[str]) -> str:
+    """Return the request after the name. On noise Whisper may only repeat the names it was given."""
+    request = ""
+    rest = _skip_name(text, words)
+    while rest:
+        request = rest
+        rest = _skip_name(rest, words)
+    return request if rest is None else ""
+
+
 def strip_stop_words(text: str, stop_words: list[str]) -> str:
     result = text
     for word in stop_words:

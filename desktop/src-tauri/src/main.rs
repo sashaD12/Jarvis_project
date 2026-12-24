@@ -62,7 +62,9 @@ fn control(app: AppHandle, msg: Value) -> Result<(), String> {
                 .set_always_on_top(msg["value"] == true)
                 .map_err(|e| e.to_string())
         }
-        Some("mute" | "stop" | "answer" | "options") => send(&app, msg),
+        Some("mute" | "stop" | "answer" | "options" | "text" | "reset" | "cancel") => {
+            send(&app, msg)
+        }
         Some("hide") => app
             .get_webview_window("main")
             .ok_or("Вікно закрите")?
