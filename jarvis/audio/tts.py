@@ -58,18 +58,23 @@ class SpeechSynthesizer:
     async def _play(self, text: str) -> None:
         audio: asyncio.Queue[bytes] = asyncio.Queue()
         channel = pygame.mixer.Channel(0)
+        played = False
         try:
             async with asyncio.TaskGroup() as group:
                 task = group.create_task(self._synthesize(text, audio))
                 while not self._stop_requested.is_set():
                     if not audio.empty() and channel.get_queue() is None:
                         channel.queue(pygame.mixer.Sound(buffer=audio.get_nowait()))
+                        played = True
                     elif task.done() and audio.empty() and not channel.get_busy():
                         return
                     await asyncio.sleep(0.01)
                 task.cancel()
         finally:
             channel.stop()
+            if played:
+                delay = load_settings()["assistant"].get("post_tts_mute_ms", 350)
+                await asyncio.sleep(min(5000, max(0, int(delay))) / 1000)
 
     def speak(self, text: str, cancelled: threading.Event | None = None) -> None:
         line = text.strip()

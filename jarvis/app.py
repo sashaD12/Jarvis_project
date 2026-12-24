@@ -7,7 +7,7 @@ from jarvis.agent.chat import ConversationAgent
 from jarvis.audio.capture import reset_calibration, warmup_whisper
 from jarvis.audio.stt import listen_once
 from jarvis.audio.tts import SpeechSynthesizer
-from jarvis.host.executor import HostContext
+from jarvis.host.executor import CONFIRM_TIMEOUT_SEC, HostContext
 from jarvis.paths import PROJECT_ROOT
 from jarvis.ui.panel import AssistantPanel
 from jarvis.ui.state import AppState, ListenState
@@ -49,7 +49,7 @@ class JarvisApp:
                 done.set()
 
         self._panel.post(ask)
-        for _ in range(1200):
+        for _ in range(CONFIRM_TIMEOUT_SEC * 10):
             if done.wait(0.1):
                 return accepted and not cancelled.is_set()
             if cancelled.is_set():
@@ -120,7 +120,10 @@ class JarvisApp:
 
     def _prepare_audio(self) -> None:
         reset_calibration()
-        warmup_whisper()
+        try:
+            warmup_whisper()
+        except Exception as error:
+            self._panel.post(partial(self._panel.append_line, "Whisper: ", str(error)))
 
     def _start(self) -> None:
         self.tray.start()

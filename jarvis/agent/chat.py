@@ -62,6 +62,7 @@ class TurnResult:
     reply: str
     tool_messages: list[str] = field(default_factory=list)
     local_only: bool = False
+    error: bool = False
 
 
 class LLMConfig(TypedDict):
@@ -117,7 +118,7 @@ def _ollama_chat(
     }
     if tools:
         payload["tools"] = tools
-    resp = requests.post(url, json=payload, timeout=cfg["timeout"])
+    resp = requests.post(url, json=payload, timeout=(min(5, cfg["timeout"]), cfg["timeout"]))
     resp.raise_for_status()
     data = resp.json()
     message = data.get("message")
@@ -229,13 +230,14 @@ class ConversationAgent:
         cloud = None
         try:
             assistant = _ollama_chat(messages, self._tools, cfg)
-        except Exception as ollama_error:
+        except Exception:
             if cancelled():
                 return TurnResult("")
             cloud = _cloud_config()
             if cloud is None:
                 return TurnResult(
-                    f"Локальна модель недоступна ({ollama_error}). Запусти Ollama або додай OPENAI_API_KEY."
+                    "Локальна модель недоступна. Запустіть ollama serve, перевірте назву моделі "
+                    "й повторіть запит.", local_only=True, error=True
                 )
             try:
                 assistant = _openai_chat(
@@ -245,9 +247,10 @@ class ConversationAgent:
                     cfg["temperature"],
                     cfg["timeout"],
                 )
-            except Exception as cloud_error:
+            except Exception:
                 return TurnResult(
-                    f"Не вдалося звернутися до LLM: {ollama_error}; хмара: {cloud_error}"
+                    "Ollama та хмарна модель недоступні. Перевірте ollama serve і мережу.",
+                    local_only=True, error=True
                 )
 
         tool_calls = assistant.get("tool_calls")

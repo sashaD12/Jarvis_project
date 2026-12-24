@@ -1,6 +1,6 @@
 {
   "productName": "Jarvis",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "identifier": "local.jarvis.desktop",
   "build": {"frontendDist": "../dist"},
   "app": {

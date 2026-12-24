@@ -10,6 +10,14 @@ use std::{
 };
 use tauri::{AppHandle, Emitter};
 
+static DROPPED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn send_frame<T>(sender: &SyncSender<T>, frame: T) {
+    if let Err(mpsc::TrySendError::Full(_)) = sender.try_send(frame) {
+        DROPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 pub fn devices() -> Vec<String> {
     cpal::default_host()
         .input_devices()
@@ -58,7 +66,10 @@ impl Converter {
             self.previous = mono;
             self.frame.push((self.high * 32767.) as i16);
             if self.frame.len() == 512 {
-                let _ = tx.try_send(std::mem::replace(&mut self.frame, Vec::with_capacity(512)));
+                send_frame(
+                    &tx,
+                    std::mem::replace(&mut self.frame, Vec::with_capacity(512)),
+                );
             }
         }
     }
@@ -114,6 +125,8 @@ fn open(name: &str, tx: SyncSender<Vec<i16>>) -> Result<cpal::Stream, Box<dyn st
 }
 
 pub fn run(app: AppHandle, states: Receiver<Value>, input: SyncSender<Value>) {
+    let debug = std::env::var("JARVIS_DEBUG").as_deref() == Ok("1");
+    let mut reported = 0;
     let mut state = match states.recv() {
         Ok(s) => s,
         Err(_) => return,
@@ -129,6 +142,12 @@ pub fn run(app: AppHandle, states: Receiver<Value>, input: SyncSender<Value>) {
         let (tx, rx) = mpsc::sync_channel(10);
         let error = match open(state["device"].as_str().unwrap_or(""), tx) {
             Ok(_stream) => {
+                if input
+                    .send(json!({"kind":"mic_reset","epoch":state["epoch"]}))
+                    .is_err()
+                {
+                    return;
+                }
                 let _ = app.emit("jarvis", json!({"kind":"mic","ok":true}));
                 let mut tick = 0;
                 loop {
@@ -156,7 +175,15 @@ pub fn run(app: AppHandle, states: Receiver<Value>, input: SyncSender<Value>) {
                         );
                     }
                     let bytes: Vec<u8> = frame.iter().flat_map(|s| s.to_le_bytes()).collect();
-                    let _ = input.try_send(
+                    if debug && tick % 32 == 0 {
+                        let count = DROPPED.load(std::sync::atomic::Ordering::Relaxed);
+                        if count > reported {
+                            reported = count;
+                            let _ = app.emit("jarvis", json!({"kind":"dropped","count":count}));
+                        }
+                    }
+                    send_frame(
+                        &input,
                         json!({"kind":"audio","pcm":STANDARD.encode(bytes),"epoch":state["epoch"]}),
                     );
                 }
@@ -177,6 +204,19 @@ pub fn run(app: AppHandle, states: Receiver<Value>, input: SyncSender<Value>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn full_queue_counts_dropped_frames() {
+        let (tx, rx) = mpsc::sync_channel(1);
+        let before = DROPPED.load(std::sync::atomic::Ordering::Relaxed);
+        send_frame(&tx, 1);
+        send_frame(&tx, 2);
+        assert_eq!(rx.recv().unwrap(), 1);
+        assert_eq!(
+            DROPPED.load(std::sync::atomic::Ordering::Relaxed),
+            before + 1
+        );
+    }
+
     #[test]
     fn frame_rate() {
         for rate in [8000, 16000, 44100, 48000] {

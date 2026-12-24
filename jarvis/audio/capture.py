@@ -1,4 +1,7 @@
 import audioop
+import threading
+from concurrent.futures import Future
+from time import monotonic
 from collections import deque
 from collections.abc import Callable
 from contextlib import ExitStack
@@ -139,6 +142,44 @@ def capture_conversational_utterance(
     return recognize(b"".join(frames), opts, whisper_cfg, should_stop)
 
 
+_decode_slot = threading.Lock()
+
+
+def _decode(
+    audio: bytes, language: str | None, config: dict[str, object], stop: StopCheckFn | None
+) -> str:
+    limit = min(300.0, max(0.1, float(str(config.get("max_decode_sec", 30)))))
+    result: Future[str] = Future()
+    if not _decode_slot.acquire(blocking=False):
+        raise TimeoutError("Whisper ще обробляє попередню фразу. Якщо це триває, перезапустіть Jarvis.")
+
+    def run() -> None:
+        try:
+            text = transcribe_conversational_audio(audio, language, config)
+        except Exception as error:
+            result.set_exception(error)
+        else:
+            result.set_result(text)
+        finally:
+            _decode_slot.release()
+
+    thread = threading.Thread(target=run, daemon=True)
+    try:
+        thread.start()
+    except RuntimeError:
+        _decode_slot.release()
+        raise
+    deadline = monotonic() + limit
+    while thread.is_alive():
+        if stop and stop():
+            return ""
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            raise TimeoutError("Whisper не відповідає. Фразу скасовано. Повторіть або перезапустіть Jarvis.")
+        thread.join(min(remaining, 0.1))
+    return result.result()
+
+
 def recognize(
     audio_bytes: bytes,
     opts: dict[str, object],
@@ -149,7 +190,7 @@ def recognize(
     if not isinstance(stop_words, list):
         stop_words = ["шухер", "стоп"]
     language = str(whisper_cfg.get("language") or "").strip() or None
-    text = transcribe_conversational_audio(audio_bytes, language, whisper_cfg)
+    text = _decode(audio_bytes, language, whisper_cfg, should_stop)
     if not text or (should_stop is not None and should_stop()):
         return ""
     text = strip_stop_words(basic_cleanup(text), stop_words)

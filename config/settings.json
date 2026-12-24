@@ -4,8 +4,9 @@
   "stop_words": ["шухер", "стоп"],
   "default_city": "Kyiv",
   "weather": { "lat": 50.45, "lon": 30.52 },
-  "save_training_data": true,
+  "save_training_data": false,
   "whisper": {
+    "max_decode_sec": 30,
     "model_size": "small",
     "device": "cpu",
     "compute_type": "int8",
@@ -26,6 +27,9 @@
     "use_context": true
   },
   "assistant": {
+    "log_to_file": false,
+    "native_input_device": "",
+    "post_tts_mute_ms": 350,
     "workspace_roots": [".", "%USERPROFILE%/Desktop", "%USERPROFILE%/Documents"],
     "coding": {
       "shell_enabled": true,

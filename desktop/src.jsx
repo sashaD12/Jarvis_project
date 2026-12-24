@@ -25,12 +25,31 @@ const labels = {
   speaking: "Відповідаю",
   muted: "Мікрофон вимкнено",
   busy: "Завершую запит",
+  error: "Помилка",
   offline: "Сервіс зупинено",
 };
 const roles = { user: "Ви", assistant: "Jarvis", error: "Система" };
 const bars = Array.from({ length: 45 }, (_, i) => i);
 
+const storageKey = "jarvis.session";
+function readSession() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey) || "{}");
+    return {
+      muted: saved.muted === true,
+      pinned: saved.pinned === true,
+      device: typeof saved.device === "string" ? saved.device : undefined,
+      silence: saved.silence,
+    };
+  } catch {
+    return { muted: true };
+  }
+}
+
 function App() {
+  const [session] = useState(readSession);
+  const checking = useRef(true);
+  const probe = useRef("initial");
   const [state, phase] = useState("starting");
   const [privacy, mute] = useState(false);
   const [pinned, pin] = useState(false);
@@ -59,6 +78,25 @@ function App() {
     invoke("control", { msg: { ...data, kind } }).catch((e) =>
       log("error", String(e)),
     );
+  const persist = (patch) => {
+    if (checking.current) return;
+    Object.assign(session, patch);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(session));
+    } catch {
+      log("error", "Не вдалося зберегти налаштування сеансу.");
+    }
+  };
+  const start = async () => {
+    phase("starting");
+    setMic(null);
+    try {
+      inputs(await invoke("start", { session }));
+    } catch (e) {
+      phase("offline");
+      log("error", String(e));
+    }
+  };
   useEffect(() => {
     let off;
     listen("jarvis", ({ payload: p }) => {
@@ -70,11 +108,23 @@ function App() {
           if (p.vad) configure((old) => ({ ...old, vad: p.vad }));
           break;
         case "privacy":
+          persist({ muted: p.muted });
           mute(p.muted);
           ask(null);
           break;
+        case "dropped":
+          log("error", "Пропущено аудіокадрів за сеанс — " + p.count);
+          break;
         case "settings":
+          checking.current = p.check;
+          if (!p.check && session.pinned) {
+            send("pin", { value: true });
+            pin(true);
+          }
+          configure(p);
+          break;
         case "options":
+          persist({ silence: p.silence, device: p.device });
           configure((old) => ({ ...old, ...p }));
           break;
         case "level":
@@ -91,19 +141,25 @@ function App() {
           ask(null);
           break;
         case "offline":
+          edit(false);
           phase("offline");
           ask(null);
+          if (probe.current === "disconnecting") {
+            probe.current = "restarting";
+            start();
+            break;
+          }
           log("error", "Перевірте Python 3.13, залежності та settings.json.");
           break;
         default:
+          if (p.kind === "error") edit(false);
           if (roles[p.kind]) log(p.kind, p.text);
       }
     })
       .then((unlisten) => {
         off = unlisten;
-        return invoke("start");
+        return start();
       })
-      .then(inputs)
       .catch((e) => {
         phase("offline");
         log("error", String(e));
@@ -111,13 +167,27 @@ function App() {
     return () => off?.();
   }, []);
   useEffect(() => {
+    if (!settings) return;
+    const refresh = () => invoke("devices").then(inputs).catch((e) => log("error", String(e)));
+    refresh();
+    const timer = setInterval(refresh, 3000);
+    return () => clearInterval(timer);
+  }, [settings]);
+  useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
   }, [history, settings]);
   useEffect(() => {
     if (question) dialog.current?.showModal();
   }, [question]);
   useEffect(() => {
-    if (options.check && privacy && state === "muted") send("checked");
+    if (!options.check || !privacy || state !== "muted") return;
+    if (probe.current === "initial") {
+      probe.current = "disconnecting";
+      send("check_disconnect");
+    } else if (probe.current === "restarting") {
+      probe.current = "done";
+      send("checked");
+    }
   }, [options, privacy, state]);
   const answer = (yes) => {
     send("answer", { id: question.id, yes });
@@ -137,13 +207,14 @@ function App() {
       <header>
         <Activity />
         <strong>JARVIS</strong>
-        <small>VOICE ASSISTANT</small>
+        <small>{labels[state]}</small>
         <span />
         <button
           title="Поверх інших вікон"
           aria-pressed={pinned}
           onClick={() => {
             send("pin", { value: !pinned });
+            persist({ pinned: !pinned });
             pin(!pinned);
           }}
         >
@@ -168,7 +239,7 @@ function App() {
             <div>{privacy ? <MicOff /> : <AudioLines />}</div>
           </div>
           <h1>
-            {privacy
+            {state === "offline" || state === "starting" ? labels[state] : privacy
               ? labels.muted
               : listening && mic?.ok === false
                 ? "Немає мікрофона"
@@ -180,6 +251,9 @@ function App() {
             {listening && mic?.ok === false ? mic.text : options.vad || "Аудіо"}{" "}
             · 16 kHz
           </small>
+          {state === "offline" && (
+            <button onClick={start}>Перезапустити сервіс</button>
+          )}
           <div className="wave">
             {levels.map((v, i) => (
               <i key={i} style={{ height: 3 + v * 53 }} />
@@ -256,7 +330,7 @@ function App() {
                 Вимагати слово активації
               </label>
               <small>
-                Зміни діють до виходу. Файл settings.json залишається без змін.
+                Мікрофон і пауза зберігаються локально. Голос і слово активації діють до виходу.
               </small>
             </fieldset>
           ) : (

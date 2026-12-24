@@ -51,6 +51,7 @@ fn send(app: &AppHandle, msg: Value) -> Result<(), String> {
 #[tauri::command]
 fn control(app: AppHandle, msg: Value) -> Result<(), String> {
     match msg["kind"].as_str() {
+        Some("check_disconnect") if checking() => send(&app, json!({"kind":"quit"})),
         Some("checked") if checking() => {
             app.exit(0);
             Ok(())
@@ -80,7 +81,12 @@ fn checking() -> bool {
 }
 
 #[tauri::command]
-async fn start(app: AppHandle) -> Result<Vec<String>, String> {
+async fn devices() -> Vec<String> {
+    audio::devices()
+}
+
+#[tauri::command]
+async fn start(app: AppHandle, session: Value) -> Result<Vec<String>, String> {
     let state = app.state::<Backend>();
     let mut guard = state.lock().map_err(|e| e.to_string())?;
     guard.take();
@@ -113,6 +119,7 @@ async fn start(app: AppHandle) -> Result<Vec<String>, String> {
     let mut child = python
         .env("PYGAME_HIDE_SUPPORT_PROMPT", "1")
         .env("HF_HUB_OFFLINE", "1")
+        .env("JARVIS_SESSION", session.to_string())
         .creation_flags(0x08000000)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -159,7 +166,7 @@ fn main() {
     tauri::Builder::default()
         .manage(Backend::default())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![start, control])
+        .invoke_handler(tauri::generate_handler![start, control, devices])
         .setup(|app| {
             if checking() {
                 let handle = app.handle().clone();

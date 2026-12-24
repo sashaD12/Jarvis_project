@@ -41,6 +41,11 @@ class Segmenter:
         self.frames: list[bytes] = []
         self.quiet = self.voiced = 0
 
+    def reset(self) -> None:
+        self.previous.clear()
+        self.frames.clear()
+        self.quiet = self.voiced = 0
+
     def push(self, frame: bytes) -> bytes | None:
         if len(frame) != FRAME * 2:
             raise ValueError("Очікую 512 семплів PCM16")

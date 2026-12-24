@@ -107,6 +107,10 @@ def _arguments(name: str, args: dict[str, object]) -> dict[str, str]:
     return values
 
 
+CONFIRM_ACTIONS = {"shutdown_pc": "Shutdown", **dict.fromkeys(WRITE_MODES, "Write file")}
+CONFIRM_TIMEOUT_SEC = 120
+
+
 def _coding_result(name: str, args: dict[str, object], host: HostContext) -> ToolOutcome:
     values = _arguments(name, args)
     if name in WRITE_MODES:
@@ -128,7 +132,7 @@ def _coding_result(name: str, args: dict[str, object], host: HostContext) -> Too
             label = "Створити"
         sample = preview[:180] + ("…" if len(preview) > 180 else "")
         message = f"{label} ({mode})?\n{path}\nНовий текст: {sample!r}"
-        if host.confirm("Write file", message) is not True:
+        if host.confirm(CONFIRM_ACTIONS[name], message) is not True:
             return ToolOutcome("Запис скасовано.", False)
         current = files.edit_target(path)
         after = current.stat() if current.exists() else None
@@ -268,7 +272,7 @@ def execute_tool(name: str, arguments: dict[str, object], host: HostContext) -> 
         if type(delay) is not int or not 1 <= delay <= 315360000:
             return ToolOutcome("Некоректна затримка вимкнення.", False)
         if host.confirm is None or host.confirm(
-            "Shutdown", f"Вимкнути комп'ютер через {delay} сек?"
+            CONFIRM_ACTIONS[name], f"Вимкнути комп'ютер через {delay} сек?"
         ) is not True:
             return ToolOutcome("Вимкнення скасовано", False)
         try:
