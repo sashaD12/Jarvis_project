@@ -1,0 +1,11 @@
+{
+  "productName": "Jarvis",
+  "version": "0.1.0",
+  "identifier": "local.jarvis.desktop",
+  "build": {"frontendDist": "../dist"},
+  "app": {
+    "windows": [{"title":"Jarvis","transparent":true,"width":940,"height":660,"minWidth":680,"minHeight":500}],
+    "security": {"csp":"default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:"}
+  },
+  "bundle": {"active":false,"icon":["icons/icon.ico"]}
+}

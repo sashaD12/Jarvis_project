@@ -6,11 +6,7 @@ import threading
 import edge_tts
 import pygame
 
-from jarvis.bootstrap import install_legacy_host
-
-install_legacy_host()
-
-from config_loader import load_settings
+from jarvis.config.loader import load_settings
 
 
 class SpeechSynthesizer:

@@ -55,15 +55,30 @@ def test_tool_followup(cloud: bool, monkeypatch: pytest.MonkeyPatch) -> None:
 def test_capture(monkeypatch: pytest.MonkeyPatch) -> None:
     device, transcribe = Mock(), Mock(return_value=None)
     stream = device.open.return_value
-    monkeypatch.setattr(capture.pyaudio, "PyAudio", lambda: device)
-    monkeypatch.setattr(capture, "load_settings", lambda: {"assistant": {"silence_sec": 0.2}})
+    monkeypatch.setattr(
+        capture,
+        "_assistant_options",
+        lambda: {
+            "silence_sec": 0.2,
+            "speech_rms_threshold": 1,
+            "auto_calibrate": False,
+            "device_index": None,
+            "min_speech_sec": 0.01,
+            "stop_words": [],
+            "save_training": False,
+            "settings": {},
+        },
+    )
+    monkeypatch.setattr(capture, "resolve_input_device_index", lambda _v: 0)
+    monkeypatch.setattr(capture, "open_input_stream", lambda _d: (device, stream))
     monkeypatch.setattr(capture, "get_whisper_settings", lambda: {"language": None})
-    monkeypatch.setattr(capture, "transcribe_audio", transcribe)
+    monkeypatch.setattr(capture, "transcribe_conversational_audio", transcribe)
+    monkeypatch.setattr(capture, "_effective_rms_threshold", lambda *_args: 1)
     quiet = bytes(2 * capture.CHUNK)
     loud = b"\x00\x10" * capture.CHUNK
     stream.read.side_effect = [quiet] * 300 + [loud, quiet, quiet]
     assert capture.capture_conversational_utterance() == ""
-    transcribe.assert_called_once_with(quiet * 3 + loud + quiet * 2, None, {"language": None})
+    transcribe.assert_called_once_with(quiet * 4 + loud + quiet * 2, None, {"language": None})
     stream.read.side_effect = [loud]
     assert capture.capture_conversational_utterance(Mock(side_effect=[False, True])) == ""
     assert transcribe.call_count == 1

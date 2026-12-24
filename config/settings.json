@@ -4,15 +4,15 @@
   "stop_words": ["шухер", "стоп"],
   "default_city": "Kyiv",
   "weather": { "lat": 50.45, "lon": 30.52 },
-  "save_training_data": false,
+  "save_training_data": true,
   "whisper": {
     "model_size": "small",
     "device": "cpu",
     "compute_type": "int8",
     "language": null,
-    "max_record_sec": 25,
+    "max_record_sec": 20,
     "beam_size": 5,
-    "initial_prompt": "привіт відкрий браузер ютуб погода час запусти epic games"
+    "initial_prompt": "Українська розмова: котра година, яка погода, відкрий браузер, ютуб, запусти epic games, steam, discord."
   },
   "llm": {
     "enabled": true,
@@ -27,8 +27,11 @@
     "require_wake_word": false,
     "tts_voice": "uk-UA-OstapNeural",
     "history_turns": 8,
-    "silence_sec": 2.4,
-    "speech_rms_threshold": 700,
+    "input_device_index": null,
+    "silence_sec": 2.6,
+    "speech_rms_threshold": 550,
+    "auto_calibrate_threshold": true,
+    "min_speech_sec": 0.45,
     "use_neural_refine": false,
     "use_wake_normalizer": false
   }

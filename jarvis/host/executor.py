@@ -4,13 +4,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from jarvis.bootstrap import install_legacy_host
-
-install_legacy_host()
-
-from backend_actions import run_action
-from config_loader import load_commands, load_settings
-
+from jarvis.config.loader import load_commands, load_settings
+from jarvis.host.actions import run_action
+from jarvis.host.programs import launch_program
 
 ConfirmFn = Callable[[str, str], bool]
 
@@ -64,11 +60,16 @@ def execute_tool(name: str, arguments: dict[str, object], host: HostContext) -> 
 
     if name == "open_program":
         program = str(arguments.get("name") or "").strip()
-        prog_ctx = dict(ctx)
-        prog_ctx["program"] = program
-        prog_ctx["programs"] = load_commands().get("programs", {})
-        result = run_action("open_program", {}, prog_ctx)
-        return ToolOutcome(result.message, result.ok)
+        if not program:
+            return ToolOutcome("Не вказано назву програми", False)
+        commands = load_commands()
+        programs_raw = commands.get("programs", {})
+        programs: dict[str, str] = {}
+        if isinstance(programs_raw, dict):
+            for key, value in programs_raw.items():
+                programs[str(key).lower()] = str(value)
+        ok, message = launch_program(program, programs)
+        return ToolOutcome(message, ok)
 
     if name == "shutdown_pc":
         delay = arguments.get("delay_sec", 60)
@@ -136,7 +137,7 @@ def tool_definitions() -> list[dict[str, object]]:
             "type": "function",
             "function": {
                 "name": "open_program",
-                "description": "Запустити програму або гру на Windows за назвою (Epic, Steam, тощо).",
+                "description": "Запустити програму або гру на Windows за назвою.",
                 "parameters": {
                     "type": "object",
                     "properties": {
@@ -169,5 +170,5 @@ def parse_tool_arguments(raw: object) -> dict[str, object]:
     if isinstance(raw, str):
         raw = json.loads(raw)
     if not isinstance(raw, dict):
-        raise ValueError("Очікую об’єкт аргументів")
+        raise ValueError("Очікую об'єкт аргументів")
     return raw

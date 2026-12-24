@@ -5,7 +5,7 @@ from typing import TypedDict
 
 import requests
 
-from jarvis.bootstrap import install_legacy_host
+from jarvis.config.loader import load_settings
 from jarvis.host.executor import (
     HostContext,
     ToolOutcome,
@@ -13,10 +13,6 @@ from jarvis.host.executor import (
     parse_tool_arguments,
     tool_definitions,
 )
-
-install_legacy_host()
-
-from config_loader import load_settings
 
 SYSTEM_PROMPT = (
     "Ти Jarvis — голосовий помічник Windows. Відповідай коротко українською, розмовно. "

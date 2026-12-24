@@ -4,17 +4,14 @@ from functools import partial
 from dotenv import load_dotenv
 
 from jarvis.agent.chat import ConversationAgent
+from jarvis.audio.capture import reset_calibration, warmup_whisper
 from jarvis.audio.stt import listen_once
 from jarvis.audio.tts import SpeechSynthesizer
-from jarvis.bootstrap import install_legacy_host
 from jarvis.host.executor import HostContext
 from jarvis.paths import PROJECT_ROOT
 from jarvis.ui.panel import AssistantPanel
 from jarvis.ui.state import AppState, ListenState
 from jarvis.ui.tray import TrayController
-
-install_legacy_host()
-
 
 class JarvisApp:
     def __init__(self) -> None:
@@ -119,8 +116,13 @@ class JarvisApp:
             except Exception as error:
                 self._panel.post(partial(self._panel.append_line, "Не вдалося озвучити: ", str(error)))
 
+    def _prepare_audio(self) -> None:
+        reset_calibration()
+        warmup_whisper()
+
     def _start(self) -> None:
         self.tray.start()
+        threading.Thread(target=self._prepare_audio, daemon=True).start()
         self._listen_thread = threading.Thread(target=self._listen_loop, daemon=True)
         self._listen_thread.start()
 

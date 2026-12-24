@@ -7,3 +7,9 @@ programs_cache.json
 *.pyc
 .venv/
 venv/
+.build/
+.pytest_cache/
+desktop/node_modules/
+desktop/dist/
+desktop/src-tauri/target/
+desktop/src-tauri/gen/
