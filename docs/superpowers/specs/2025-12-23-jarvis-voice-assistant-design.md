@@ -29,6 +29,22 @@ Windows desktop voice assistant: natural conversation, always-on listening (VAD)
 
 - `config/settings.json`, `config/commands.json`, `.env` for LLM and optional cloud.
 
-## Phases after v0.1
+## v0.2.0 additions
 
-v0.2 files/notes, v0.3 coding helper, v1 stability, roadmap calendar/email.
+The shared Python executor adds workspace file search, open and read operations, local JSON notes and Windows Unicode clipboard access. Local tool results go directly to the UI or text console without a model follow-up or Edge TTS. The original user request still uses the configured provider. See the [v0.2 verification plan](../plans/2025-12-24-jarvis-v0.2.md).
+
+## v0.3.0 coding helper
+
+The shared executor adds `list_dir`, `write_text_file`, `append_text_file`, `replace_in_file`, `run_workspace_command` and `run_project_tests`. File edits require an affirmative UI response tied to the resolved target. Tk uses its existing dialog. Tauri forwards the confirmation title and request ID to React without a Rust protocol change. Text mode cannot approve writes.
+
+Only batches consisting entirely of read-local tools without an explicit explanation request bypass model follow-up. Mixed batches send all tool results to the original provider, including data read locally. The final answer can be spoken. Tool output is untrusted input. If summarization fails, the fallback omits raw file contents and command logs.
+
+Commands run with a validated argument vector, a workspace directory, a timeout and a limit on returned output. Tests and build scripts execute project code with the user's permissions. See the [v0.3 verification plan](../plans/2025-12-24-jarvis-v0.3.md).
+
+## v1.0 stability
+
+Release **1.0.0** focuses on long-running reliability, audio/STT predictability, recovery when the Python child or Ollama fails, session UX, and a formal Windows soak checklist. Feature scope from v0.3 stays frozen. No calendar, email, or IDE integration in v1.0. See the [v1.0 plan](../plans/2025-12-24-jarvis-v1.0.md).
+
+## Later phases
+
+Calendar, email, and IDE integration remain after v1.0.

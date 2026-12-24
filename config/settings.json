@@ -9,10 +9,12 @@
     "model_size": "small",
     "device": "cpu",
     "compute_type": "int8",
+    "cpu_threads": 8,
     "language": null,
+    "multilingual": true,
     "max_record_sec": 20,
     "beam_size": 5,
-    "initial_prompt": "Українська розмова: котра година, яка погода, відкрий браузер, ютуб, запусти epic games, steam, discord."
+    "initial_prompt": null
   },
   "llm": {
     "enabled": true,
@@ -24,8 +26,18 @@
     "use_context": true
   },
   "assistant": {
+    "workspace_roots": [".", "%USERPROFILE%/Desktop", "%USERPROFILE%/Documents"],
+    "coding": {
+      "shell_enabled": true,
+      "command_timeout_sec": 120,
+      "max_output_bytes": 16000,
+      "write_requires_confirm": true
+    },
     "require_wake_word": false,
-    "tts_voice": "uk-UA-OstapNeural",
+    "tts_voice": "en-US-EmmaMultilingualNeural",
+    "tts_rate_percent": -3,
+    "vad_silence_sec": 1.0,
+    "vad_min_sec": 0.18,
     "history_turns": 8,
     "input_device_index": null,
     "silence_sec": 2.6,

@@ -1,5 +1,6 @@
 import re
 import time
+import unicodedata
 import wave
 from pathlib import Path
 
@@ -9,34 +10,15 @@ TRAINING_DIR = PROJECT_ROOT / "training_data"
 
 
 def basic_cleanup(text: str) -> str:
-    normalized = text.lower().strip()
-    normalized = normalized.replace("ё", "е")
-    normalized = re.sub(r"[^\w\sа-яіїєґ']+", " ", normalized, flags=re.UNICODE)
-    normalized = re.sub(r"\s+", " ", normalized).strip()
-    return normalized
-
-
-def contains_stop_word(text: str, stop_words: list[str]) -> bool:
-    lowered = text.lower()
-    return any(word in lowered for word in stop_words)
+    return " ".join(unicodedata.normalize("NFC", text).split())
 
 
 def strip_stop_words(text: str, stop_words: list[str]) -> str:
     result = text
     for word in stop_words:
-        result = re.sub(re.escape(word), " ", result, flags=re.IGNORECASE)
-    return " ".join(result.split()).strip()
-
-
-def words_to_numbers(text: str) -> str:
-    number_map = {
-        "нуль": 0, "один": 1, "два": 2, "три": 3, "чотири": 4,
-        "п'ять": 5, "шість": 6, "сім": 7, "вісім": 8, "дев'ять": 9,
-        "десять": 10,
-    }
-    for word, value in number_map.items():
-        text = re.sub(rf"\b{word}\b", str(value), text, flags=re.IGNORECASE)
-    return text
+        if isinstance(word, str) and word:
+            result = re.sub(rf"(?<!\w){re.escape(word)}(?!\w)", " ", result, flags=re.IGNORECASE)
+    return " ".join(result.split()) if any(char.isalnum() for char in result) else ""
 
 
 def save_training_sample(audio_bytes: bytes, transcription: str) -> None:

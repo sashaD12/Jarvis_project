@@ -7,10 +7,8 @@ from jarvis.audio.constants import CHUNK, RATE
 from jarvis.audio.mic import open_input_stream, resolve_input_device_index
 from jarvis.audio.text_util import (
     basic_cleanup,
-    contains_stop_word,
     save_training_sample,
     strip_stop_words,
-    words_to_numbers,
 )
 from jarvis.audio.transcribe import transcribe_conversational_audio, warmup_whisper
 from jarvis.config.loader import get_whisper_settings, load_settings
@@ -154,11 +152,7 @@ def recognize(
     text = transcribe_conversational_audio(audio_bytes, language, whisper_cfg)
     if not text or (should_stop is not None and should_stop()):
         return ""
-    text = words_to_numbers(text).strip()
-    text = basic_cleanup(text)
-
-    if contains_stop_word(text, stop_words):
-        text = strip_stop_words(text, stop_words)
+    text = strip_stop_words(basic_cleanup(text), stop_words)
 
     if opts["save_training"] and text and not (should_stop and should_stop()):
         save_training_sample(audio_bytes, text)

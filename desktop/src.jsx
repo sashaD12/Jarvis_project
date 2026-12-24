@@ -298,13 +298,13 @@ function App() {
       </footer>
       {question && (
         <dialog ref={dialog} onCancel={() => answer(false)}>
-          <b>Підтвердження дії</b>
-          <p>{question.text}</p>
+          <b>{question.title === "Write file" ? "Запис файлу" : "Підтвердження дії"}</b>
+          <p style={{ overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>{question.text}</p>
           <button autoFocus onClick={() => answer(false)}>
             Скасувати
           </button>
           <button className="error" onClick={() => answer(true)}>
-            Вимкнути ПК
+            {question.title === "Write file" ? "Записати файл" : "Вимкнути ПК"}
           </button>
         </dialog>
       )}

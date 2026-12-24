@@ -17,6 +17,16 @@ def test_segments_with_preroll_and_short_noise() -> None:
     assert vad.push(quiet) == quiet * 16 + speech * 8 + quiet * 10
 
 
+def test_quiet_ending_and_mid_sentence_pause() -> None:
+    quiet, strong, soft = bytes(1024), bytes([1]) * 1024, bytes([2]) * 1024
+    scores = {quiet: 0.0, strong: 0.9, soft: 0.4}
+    vad = Segmenter(scores.__getitem__, 1.0, 0.18, 20)
+    phrase = [strong] * 6 + [soft] * 9 + [quiet] * 24 + [strong] * 6
+    for frame in phrase + [quiet] * 31:
+        assert vad.push(frame) is None
+    assert vad.push(quiet) == b"".join(phrase) + quiet * 32
+
+
 def test_long_phrase_bounded() -> None:
     vad = Segmenter(lambda frame: 1.0, 1, 0.25, 1)
     for _ in range(31):

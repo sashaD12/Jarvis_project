@@ -109,6 +109,8 @@ class JarvisApp:
             if cancelled.is_set():
                 continue
             self._panel.post(partial(self._panel.append_line, "Jarvis: ", turn.reply))
+            if turn.local_only:
+                continue
             self.state.set_listen_state(ListenState.SPEAKING)
             self.state.set_status("Відповідаю…")
             try:

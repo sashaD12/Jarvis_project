@@ -9,7 +9,7 @@ from uuid import uuid4
 from dotenv import load_dotenv
 
 from jarvis.agent.chat import ConversationAgent
-from jarvis.audio.capture import _assistant_options, recognize
+from jarvis.audio.capture import _assistant_options, recognize, warmup_whisper
 from jarvis.audio.streaming import Segmenter, Silero, rms_score
 from jarvis.audio.text_util import save_training_sample
 from jarvis.audio.tts import SpeechSynthesizer
@@ -62,9 +62,11 @@ class Desktop:
         self.cancel = threading.Event()
         try:
             score = Silero()
+            self.whisper["stream_vad_confirmed"] = True
             label = "Silero VAD"
         except Exception as error:
             score = rms_score(int(self.settings.get("speech_rms_threshold", 550)))
+            self.whisper["stream_vad_confirmed"] = False
             label = "RMS"
             emit("error", text=f"Silero недоступний, використовую RMS. {error}")
         self.segment = Segmenter(score, self.silence, float(self.settings.get("vad_min_sec", 0.25)),
@@ -79,7 +81,7 @@ class Desktop:
         try:
             if self.cancel.is_set():
                 return False
-            emit("confirm", id=self.pending, text=message)
+            emit("confirm", id=self.pending, title=title, text=message)
             return self.answer.wait(120) and self.accepted and not self.cancel.is_set()
         finally:
             self.pending = ""
@@ -113,7 +115,7 @@ class Desktop:
             if self.cancel.is_set():
                 return
             emit("assistant", text=turn.reply)
-            if self.voice:
+            if self.voice and not turn.local_only:
                 emit("state", state="speaking")
                 self.tts.speak(turn.reply, self.cancel)
         except Exception as error:
@@ -163,8 +165,16 @@ class Desktop:
         finally:
             self.queue.put({"kind": "quit"})
 
+    def _warmup(self) -> None:
+        try:
+            warmup_whisper()
+        except Exception as error:
+            emit("error", text=f"Whisper: {error}")
+
     def run(self) -> None:
         threading.Thread(target=self.read, daemon=True).start()
+        if not self.muted:
+            threading.Thread(target=self._warmup, daemon=True).start()
         emit("privacy", muted=self.muted)
         self.listen()
         while True:

@@ -1,6 +1,8 @@
 model/
 __pycache__/
 training_data/
+/data/notes/
+/data/
 .env
 name_resolve_cache.json
 programs_cache.json

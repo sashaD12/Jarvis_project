@@ -44,7 +44,10 @@ class Segmenter:
     def push(self, frame: bytes) -> bytes | None:
         if len(frame) != FRAME * 2:
             raise ValueError("Очікую 512 семплів PCM16")
-        if self.score(frame) >= self.threshold:
+        threshold = self.threshold
+        if self.frames and self.quiet == 0:
+            threshold = max(self.threshold * 0.5, self.threshold - 0.15)
+        if self.score(frame) >= threshold:
             if not self.frames:
                 self.frames.extend(self.previous)
                 self.previous.clear()
